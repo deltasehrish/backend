@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: deltaglobal-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /up
+    envVars:
+      - key: APP_NAME
+        value: "Delta Global"
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: LOG_LEVEL
+        value: info
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DATABASE_URL
+        sync: false
+      # Uploads must not touch the container filesystem: Render wipes it on
+      # every deploy and every restart, and free instances also spin down when
+      # idle. Anything written locally is gone by the next request.
+      - key: UPLOAD_DISK
+        value: cloudinary
+      # cloudinary://<api-key>:<api-secret>@<cloud-name>, copied from the
+      # Cloudinary dashboard. Secret, so it is set in the Render UI.
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ALGO
+        value: HS256
+      - key: FRONTEND_URL
+        sync: false
