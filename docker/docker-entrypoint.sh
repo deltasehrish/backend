@@ -7,38 +7,16 @@ echo "==> Configuring Apache to listen on port ${PORT}..."
 sed -i "s/Listen [0-9]*/Listen ${PORT}/g" /etc/apache2/ports.conf
 sed -i "s/<VirtualHost \*:[0-9]*>/<VirtualHost \*:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 
-# Normalize PostgreSQL port for Render internal instances
-if [ "$DB_PORT" = "55807" ] || [ -z "$DB_PORT" ]; then
-    echo "==> Setting DB_PORT=5432 for internal database..."
-    export DB_PORT=5432
-fi
-
-# Normalize PostgreSQL configuration to Singapore Neon direct endpoint (colocated with Render in ap-southeast-1)
-if echo "$DB_HOST" | grep -qE "dpg-|ep-noisy-dust|ep-quiet-paper|us-west-2" || [ -z "$DB_HOST" ]; then
-    echo "==> Setting DB_HOST to Singapore Neon direct endpoint..."
-    export DB_HOST="ep-snowy-mud-b3s2q2yt.c-4.ap-southeast-1.aws.neon.tech"
-    export DB_PORT="5432"
-    export DB_DATABASE="neondb"
-    export DB_USERNAME="neondb_owner"
-    export DB_PASSWORD="npg_I9x5EUsJnjQr"
-    export DB_SSLMODE="require"
-    export DB_CONNECTION=pgsql
-fi
-
-if echo "$DATABASE_URL" | grep -qE "dpg-|ep-noisy-dust|ep-quiet-paper|us-west-2" || [ -z "$DATABASE_URL" ]; then
-    echo "==> Setting DATABASE_URL to Singapore Neon direct endpoint..."
-    export DATABASE_URL="postgresql://neondb_owner:npg_I9x5EUsJnjQr@ep-snowy-mud-b3s2q2yt.c-4.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
-    export DB_CONNECTION=pgsql
-fi
-
-# Clean any -pooler and options/parameters from DB_HOST for row locks and transaction support
+# Normalize PostgreSQL host / URL from environment (no hardcoded credentials)
 if [ -n "$DB_HOST" ]; then
     DB_HOST=$(echo "$DB_HOST" | sed 's/-pooler//g' | cut -d';' -f1)
     export DB_HOST
 fi
 
 if [ -n "$DATABASE_URL" ]; then
-    DATABASE_URL=$(echo "$DATABASE_URL" | sed 's/-pooler//g')
+    # Strip Neon pooler suffix for reliable migrations and row locks (SELECT FOR UPDATE),
+    # and strip channel_binding param for compatibility with older libpq builds.
+    DATABASE_URL=$(echo "$DATABASE_URL" | sed -e 's/-pooler//g' -e 's/&channel_binding=[^&]*//g' -e 's/?channel_binding=[^&]*&/?/g' -e 's/?channel_binding=[^&]*$//g')
     export DATABASE_URL
 fi
 
@@ -46,7 +24,8 @@ fi
 mkdir -p /var/www/html/database
 if [ -n "$DATABASE_URL" ]; then
     echo "==> Using DATABASE_URL connection string..."
-    export DB_CONNECTION=pgsql
+    export DB_CONNECTION="${DB_CONNECTION:-pgsql}"
+    export DB_PORT="${DB_PORT:-5432}"
 elif [ -n "$DB_HOST" ] && [ "$DB_HOST" != "127.0.0.1" ] && [ "$DB_HOST" != "localhost" ]; then
     echo "==> Using external DB_HOST: ${DB_HOST}..."
 else
@@ -58,9 +37,11 @@ fi
 # Create storage symlink
 php artisan storage:link --force || true
 
-# Run database migrations
-echo "==> Running database migrations..."
-php artisan migrate --force || echo "Migration warning: DB not reachable or migrations already run."
+# Run database migrations when enabled
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+    echo "==> Running database migrations..."
+    php artisan migrate --force || echo "Migration warning: DB not reachable or migrations already run."
+fi
 
 # Ensure caches are optimized on container startup
 echo "==> Optimizing Laravel cache for production..."

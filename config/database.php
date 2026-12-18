@@ -108,97 +108,48 @@ return [
             ]) : [],
         ],
 
-        'pgsql' => [
-            'driver' => 'pgsql',
-            'url' => (function () {
-                $url = env('DB_URL', env('DATABASE_URL'));
-                if ($url && (str_contains($url, 'neon.tech') || str_contains($url, 'dpg-') || str_contains($url, 'ep-noisy-dust') || str_contains($url, 'ep-quiet-paper'))) {
-                    return null;
-                }
-                return $url;
-            })(),
-            'host' => (function () {
-                $url = env('DB_URL', env('DATABASE_URL'));
-                $host = env('DB_HOST', '');
-                if (str_contains($host, 'dpg-') || str_contains($host, 'ep-noisy-dust') || str_contains($host, 'ep-quiet-paper') || str_contains($host, 'us-west-2')) {
-                    $host = '';
-                }
-                if ($url && !str_contains($url, 'dpg-') && !str_contains($url, 'ep-noisy-dust') && !str_contains($url, 'ep-quiet-paper') && !str_contains($url, 'us-west-2')) {
-                    $parsed = parse_url($url);
-                    if (!empty($parsed['host'])) {
-                        $host = $parsed['host'];
-                    }
-                }
-                if (empty($host) || str_contains($host, 'ep-noisy-dust') || str_contains($host, 'ep-quiet-paper') || str_contains($host, 'us-west-2')) {
-                    $host = 'ep-snowy-mud-b3s2q2yt.c-4.ap-southeast-1.aws.neon.tech';
-                }
-                // Strip pooler to use direct connection for row locks (SELECT FOR UPDATE) and transactions
-                $host = str_replace('-pooler', '', $host);
+        'pgsql' => (function () {
+            $url = env('DB_URL', env('DATABASE_URL'));
+            $parsed = $url ? parse_url($url) : [];
 
-                // Strip any existing options if passed in DB_HOST
-                $cleanHost = explode(';', $host)[0];
+            $host = !empty($parsed['host']) ? $parsed['host'] : env('DB_HOST', '127.0.0.1');
+            // Strip Neon pooler suffix for reliable migrations and row locks (SELECT FOR UPDATE)
+            $host = str_replace('-pooler', '', $host);
+            $cleanHost = explode(';', $host)[0];
+            if (str_contains($cleanHost, 'neon.tech')) {
+                $parts = explode('.', $cleanHost);
+                $host = $cleanHost . ";options='endpoint={$parts[0]}'";
+            } else {
+                $host = $cleanHost;
+            }
 
-                if (str_contains($cleanHost, 'neon.tech')) {
-                    $parts = explode('.', $cleanHost);
-                    return $cleanHost . ";options='endpoint={$parts[0]}'";
-                }
+            $port = !empty($parsed['port']) ? (string) $parsed['port'] : env('DB_PORT', '5432');
+            $database = (!empty($parsed['path']) && $parsed['path'] !== '/')
+                ? ltrim($parsed['path'], '/')
+                : env('DB_DATABASE', 'laravel');
+            $username = isset($parsed['user']) ? rawurldecode($parsed['user']) : env('DB_USERNAME', 'root');
+            $password = isset($parsed['pass']) ? rawurldecode($parsed['pass']) : env('DB_PASSWORD', '');
 
-                return $cleanHost;
-            })(),
-            'port' => '5432',
-            'database' => (function () {
-                $url = env('DB_URL', env('DATABASE_URL'));
-                $db = env('DB_DATABASE', '');
-                if ($db === 'deltaglobal' || empty($db) || ($url && (str_contains($url, 'neon.tech') || str_contains($url, 'ep-noisy-dust') || str_contains($url, 'ep-quiet-paper')))) {
-                    return 'neondb';
-                }
-                if ($url && !str_contains($url, 'dpg-') && !str_contains($url, 'ep-noisy-dust') && !str_contains($url, 'ep-quiet-paper')) {
-                    $parsed = parse_url($url);
-                    if (!empty($parsed['path']) && $parsed['path'] !== '/') {
-                        return ltrim($parsed['path'], '/');
-                    }
-                }
-                return $db ?: 'neondb';
-            })(),
-            'username' => (function () {
-                $url = env('DB_URL', env('DATABASE_URL'));
-                $user = env('DB_USERNAME', '');
-                if ($user === 'deltaglobal' || empty($user) || ($url && (str_contains($url, 'neon.tech') || str_contains($url, 'ep-noisy-dust') || str_contains($url, 'ep-quiet-paper')))) {
-                    return 'neondb_owner';
-                }
-                if ($url && !str_contains($url, 'dpg-') && !str_contains($url, 'ep-noisy-dust') && !str_contains($url, 'ep-quiet-paper')) {
-                    $parsed = parse_url($url);
-                    if (!empty($parsed['user'])) {
-                        return $parsed['user'];
-                    }
-                }
-                return $user ?: 'neondb_owner';
-            })(),
-            'password' => (function () {
-                $url = env('DB_URL', env('DATABASE_URL'));
-                $pass = env('DB_PASSWORD', '');
-                if (empty($pass) || ($url && (str_contains($url, 'neon.tech') || str_contains($url, 'ep-noisy-dust') || str_contains($url, 'ep-quiet-paper')))) {
-                    return 'npg_I9x5EUsJnjQr';
-                }
-                if ($url && !str_contains($url, 'dpg-') && !str_contains($url, 'ep-noisy-dust') && !str_contains($url, 'ep-quiet-paper')) {
-                    $parsed = parse_url($url);
-                    if (isset($parsed['pass'])) {
-                        return $parsed['pass'];
-                    }
-                }
-                return $pass ?: 'npg_I9x5EUsJnjQr';
-            })(),
-            'charset' => env('DB_CHARSET', 'utf8'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'search_path' => 'public',
-            'sslmode' => 'require',
-            'connect_timeout' => 10,
-            'options' => [
-                PDO::ATTR_PERSISTENT => true,
-                PDO::ATTR_TIMEOUT => 5,
-            ],
-        ],
+            return [
+                'driver' => 'pgsql',
+                'url' => null,
+                'host' => $host,
+                'port' => $port,
+                'database' => $database,
+                'username' => $username,
+                'password' => $password,
+                'charset' => env('DB_CHARSET', 'utf8'),
+                'prefix' => '',
+                'prefix_indexes' => true,
+                'search_path' => 'public',
+                'sslmode' => env('DB_SSLMODE', str_contains($cleanHost, 'neon.tech') ? 'require' : 'prefer'),
+                'connect_timeout' => 10,
+                'options' => [
+                    PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', false),
+                    PDO::ATTR_TIMEOUT => 5,
+                ],
+            ];
+        })(),
 
         'sqlsrv' => [
             'driver' => 'sqlsrv',
