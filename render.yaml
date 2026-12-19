@@ -13,8 +13,10 @@ services:
         value: production
       - key: APP_DEBUG
         value: "false"
+      # Laravel requires a base64-encoded 32-byte key (php artisan key:generate --show).
+      # Do NOT use generateValue: true, which produces an incompatible random string.
       - key: APP_KEY
-        generateValue: true
+        sync: false
       - key: APP_URL
         sync: false
       - key: LOG_CHANNEL
