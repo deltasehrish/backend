@@ -52,6 +52,10 @@ Route::get('settings', SettingController::class);
 // before sign-in.
 Route::get('popup-questions', PopupQuestionController::class);
 
+// Public uploaded files served from PostgreSQL.
+Route::get('/uploads/{path}', [\App\Http\Controllers\Api\UploadController::class, 'show'])
+    ->where('path', '.*');
+
 // Customers only. An employee holds a valid token but is answered 403 here.
 Route::middleware(['auth:api', 'customer'])->group(function () {
     // One call that drives every "waiting on the admin" indicator in the app,

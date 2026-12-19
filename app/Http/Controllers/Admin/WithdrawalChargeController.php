@@ -161,7 +161,7 @@ class WithdrawalChargeController extends Controller
         // against this charge. The rows themselves are detached rather than
         // deleted, so the record of money collected survives either way.
         if (! $withdrawalCharge->payments()->exists()) {
-            Storage::disk(Uploads::disk())->delete($withdrawalCharge->qr_path);
+            Uploads::delete($withdrawalCharge->qr_path);
         }
 
         $title = $withdrawalCharge->title;

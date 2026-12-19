@@ -79,7 +79,7 @@ class PaymentQrCodeController extends Controller
 
         // Deposits keep a reference to the QR they were paid against, so the
         // row is removed but past submissions simply lose the link.
-        Storage::disk(Uploads::disk())->delete($paymentQrCode->path);
+        Uploads::delete($paymentQrCode->path);
 
         $paymentQrCode->delete();
 

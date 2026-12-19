@@ -4,26 +4,17 @@ namespace App\Support;
 
 use Cloudinary\Cloudinary;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 
-/**
- * Where uploaded images live, and how to link to them.
- *
- * Every upload in the app — payment QR codes, deposit proof screenshots — goes
- * through the disk named by config('filesystems.uploads'). Locally that is the
- * "public" disk; in production it must be "cloudinary", because the container
- * filesystem on Render is wiped on every deploy and restart and takes anything
- * written to a local disk with it.
- */
 final class Uploads
 {
-    /**
-     * The disk uploads are written to and read from.
-     */
     public static function disk(): string
     {
         $disk = config('filesystems.uploads');
+
         if ($disk === 'cloudinary' && blank(config('filesystems.disks.cloudinary.url'))) {
             return 'public';
         }
@@ -31,9 +22,6 @@ final class Uploads
         return $disk ?: 'public';
     }
 
-    /**
-     * Whether uploads written now will still be there later.
-     */
     public static function isPersistent(): bool
     {
         $disk = self::disk();
@@ -45,20 +33,35 @@ final class Uploads
         return true;
     }
 
-    /**
-     * Store an uploaded file.
-     */
     public static function store(UploadedFile $file, string $directory): string
     {
         $disk = self::disk();
 
+        if ($disk === 'database') {
+            return self::storeInDatabase($file, $directory);
+        }
+
         return $file->store($directory, $disk);
     }
 
-    /**
-     * A URL the browser can load the given stored path from, or null when
-     * nothing was uploaded.
-     */
+    public static function delete(?string $path): void
+    {
+        if ($path === null || $path === '') {
+            return;
+        }
+
+        $disk = self::disk();
+
+        if ($disk === 'database') {
+            $normalized = ltrim(str_replace('\\', '/', $path), '/');
+            DB::table('uploaded_files')->where('path', $normalized)->delete();
+
+            return;
+        }
+
+        Storage::disk($disk)->delete($path);
+    }
+
     public static function url(?string $path): ?string
     {
         if ($path === null || $path === '') {
@@ -67,6 +70,12 @@ final class Uploads
 
         $disk = self::disk();
 
+        if ($disk === 'database') {
+            $normalized = ltrim(str_replace('\\', '/', $path), '/');
+
+            return rtrim((string) config('app.url'), '/').'/api/uploads/'.$normalized;
+        }
+
         if ($disk === 'cloudinary' && ! blank(config('filesystems.disks.cloudinary.url'))) {
             return self::cloudinaryUrl($path);
         }
@@ -74,30 +83,47 @@ final class Uploads
         return Storage::disk('public')->url($path);
     }
 
-    /**
-     * Build a Cloudinary delivery URL without calling Cloudinary.
-     *
-     * The storage adapter's own url() fetches the address through the Admin
-     * API, which means a network round-trip every single time an image is
-     * rendered. The QR code is read on every customer deposit page load and
-     * twelve at a time on the admin listing, so that would burn the Admin API
-     * rate limit on page views alone.
-     *
-     * Delivery URLs are deterministic, so the SDK can assemble one locally.
-     * Both upload paths are validated down to png/jpg/webp, so the resource
-     * type is always "image" — matching what the adapter uploads them as.
-     */
+    private static function storeInDatabase(UploadedFile $file, string $directory): string
+    {
+        $realPath = $file->getRealPath();
+
+        if ($realPath === false) {
+            throw new RuntimeException('Could not read uploaded file.');
+        }
+
+        $bytes = file_get_contents($realPath);
+
+        if ($bytes === false) {
+            throw new RuntimeException('Could not read uploaded file contents.');
+        }
+
+        $dir = trim(str_replace('\\', '/', $directory), '/');
+        $extension = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin'));
+        $extension = preg_replace('/[^a-z0-9]/', '', $extension) ?: 'bin';
+        $filename = Str::random(40).'.'.$extension;
+        $path = ($dir !== '' ? $dir.'/' : '').$filename;
+        $mimeType = (string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream');
+        $now = now();
+
+        DB::table('uploaded_files')->updateOrInsert(
+            ['path' => $path],
+            [
+                'mime_type' => $mimeType,
+                'content' => base64_encode($bytes),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]
+        );
+
+        return $path;
+    }
+
     private static function cloudinaryUrl(string $path): string
     {
         $cloudinary = app(Cloudinary::class);
-
-        // Version pinning and the analytics query string add nothing here and
-        // only make the stored URLs harder to read.
         $cloudinary->configuration->url->analytics(false);
         $cloudinary->configuration->url->forceVersion(false);
 
-        // The adapter uploads under the path minus its extension, so passing
-        // the full path back gives that same public ID plus a format hint.
         return $cloudinary->image(str_replace('\\', '/', $path))->toUrl();
     }
 }
