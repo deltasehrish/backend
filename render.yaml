@@ -33,7 +33,7 @@ services:
       # every deploy and every restart, and free instances also spin down when
       # idle. Anything written locally is gone by the next request.
       - key: UPLOAD_DISK
-        value: cloudinary
+        value: database
       # cloudinary://<api-key>:<api-secret>@<cloud-name>, copied from the
       # Cloudinary dashboard. Secret, so it is set in the Render UI.
       - key: CLOUDINARY_URL
