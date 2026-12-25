@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Support\SecurityQuestion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -37,6 +38,8 @@ class StoreUserRequest extends FormRequest
             'password' => ['required', 'confirmed', Password::defaults()],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer', Rule::exists('roles', 'id')],
+            'security_question' => ['nullable', 'string', 'max:255', Rule::in(SecurityQuestion::LIST), 'required_with:security_answer'],
+            'security_answer' => ['nullable', 'string', 'min:2', 'max:255', 'required_with:security_question'],
         ];
     }
 
