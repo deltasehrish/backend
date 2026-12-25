@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\TradingController;
 use App\Http\Controllers\Api\WalletController;
 use App\Http\Controllers\Api\WithdrawalChargeController;
 use App\Http\Controllers\Api\WithdrawalController;
+use App\Support\SecurityQuestion;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,6 +34,8 @@ Route::prefix('auth')->group(function () {
     // Sign-up creates a wallet-bearing account.
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:30,1');
     Route::post('login', [AuthController::class, 'login']);
+    Route::post('forgot-password/question', [AuthController::class, 'forgotPasswordQuestion'])->middleware('throttle:10,1');
+    Route::post('forgot-password/reset', [AuthController::class, 'forgotPasswordReset'])->middleware('throttle:10,1');
 
     // Refresh accepts an expired-but-refreshable token, so it sits outside the
     // auth:api guard, which would reject the request before it got here.
@@ -41,9 +44,14 @@ Route::prefix('auth')->group(function () {
     // Shared by customers and employees: both sign in through these.
     Route::middleware('auth:api')->group(function () {
         Route::get('me', [AuthController::class, 'me']);
+        Route::get('security-question', [AuthController::class, 'securityQuestion']);
+        Route::post('security-question', [AuthController::class, 'updateSecurityQuestion'])->middleware('throttle:10,1');
         Route::post('logout', [AuthController::class, 'logout']);
     });
 });
+
+// Preset security questions for signup, profile, and password recovery.
+Route::get('security-questions', fn () => response()->json(['data' => SecurityQuestion::LIST]));
 
 // Public platform settings (WhatsApp support number, etc.)
 Route::get('settings', SettingController::class);
