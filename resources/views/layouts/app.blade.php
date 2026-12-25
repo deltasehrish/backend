@@ -8,17 +8,10 @@
         <title>{{ isset($title) ? $title.' · ' : '' }}{{ config('app.name', 'Delta Global') }}</title>
 
         <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
-        <!-- Tailwind CSS & Alpine CDN -->
-        <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-        <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-        <style type="text/tailwindcss">
-            [x-cloak] { display: none !important; }
-        </style>
-
-        <!-- Scripts -->
+        <!-- Scripts (Tailwind CSS & Alpine.js are bundled via Vite) -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="h-full font-sans antialiased">
