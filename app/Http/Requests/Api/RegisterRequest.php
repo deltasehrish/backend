@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api;
 
 use App\Models\User;
+use App\Support\SecurityQuestion;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,6 +36,8 @@ class RegisterRequest extends FormRequest
                 Rule::unique(User::class),
             ],
             'password' => ['required', 'confirmed', Password::defaults()],
+            'security_question' => ['nullable', 'string', 'max:255', Rule::in(SecurityQuestion::LIST), 'required_with:security_answer'],
+            'security_answer' => ['nullable', 'string', 'min:2', 'max:255', 'required_with:security_question'],
         ];
     }
 
