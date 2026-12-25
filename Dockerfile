@@ -49,7 +49,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 COPY --from=composer:2.7 /usr/bin/composer /usr/bin/composer
 
 # Configure Apache & PHP OPcache
-RUN a2enmod rewrite headers
+RUN a2enmod rewrite headers deflate
 COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 
