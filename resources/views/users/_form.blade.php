@@ -82,6 +82,46 @@
             </div>
         </div>
     </section>
+
+    <!-- Security Question (optional) -->
+    <section class="border-t border-slate-200 pt-8">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500">{{ __('Security Question') }}</h2>
+        <p class="mt-1 text-sm text-slate-500">
+            @if ($user->exists)
+                {{ __('Optional. Leave answer blank to keep the existing security question.') }}
+                @if ($user->hasSecurityQuestion())
+                    <span class="font-medium text-emerald-700">{{ __('Currently configured.') }}</span>
+                @else
+                    <span class="font-medium text-amber-700">{{ __('Not set yet.') }}</span>
+                @endif
+            @else
+                {{ __('Optional. Allows this user to reset their password without email.') }}
+            @endif
+        </p>
+
+        <div class="mt-4 grid gap-5 sm:grid-cols-2">
+            <div>
+                <x-input-label for="security_question" :value="__('Question')" />
+                <select id="security_question" name="security_question"
+                        class="mt-1.5 block w-full rounded-lg border-slate-300 bg-white text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500/30">
+                    <option value="">{{ __('— Select a question —') }}</option>
+                    @foreach (App\Support\SecurityQuestion::LIST as $question)
+                        <option value="{{ $question }}" @selected(old('security_question', $user->security_question) === $question)>
+                            {{ $question }}
+                        </option>
+                    @endforeach
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('security_question')" />
+            </div>
+
+            <div>
+                <x-input-label for="security_answer" :value="__('Answer')" />
+                <x-text-input id="security_answer" name="security_answer" type="text" class="mt-1.5"
+                              autocomplete="off" placeholder="{{ __('Enter answer') }}" />
+                <x-input-error class="mt-2" :messages="$errors->get('security_answer')" />
+            </div>
+        </div>
+    </section>
 </div>
 
 <div class="mt-8 flex items-center justify-end gap-3 border-t border-slate-200 pt-6">

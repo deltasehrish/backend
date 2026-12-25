@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Observers\UserObserver;
 use App\Services\WalletService;
+use App\Support\SecurityQuestion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -42,6 +43,7 @@ class User extends Authenticatable implements JWTSubject
     protected $hidden = [
         'password',
         'remember_token',
+        'security_answer_hash',
     ];
 
     /**
@@ -54,6 +56,7 @@ class User extends Authenticatable implements JWTSubject
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'security_question_updated_at' => 'datetime',
         ];
     }
 
@@ -263,6 +266,34 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Initials used by the avatar bubbles in the UI.
      */
+    /**
+     * Whether the user has configured a security question for password recovery.
+     */
+    public function hasSecurityQuestion(): bool
+    {
+        return filled($this->security_question) && filled($this->security_answer_hash);
+    }
+
+    /**
+     * Set or replace the user's security question and hashed answer.
+     */
+    public function setSecurityQuestion(string $question, string $answer): void
+    {
+        $this->forceFill([
+            'security_question' => trim($question),
+            'security_answer_hash' => SecurityQuestion::hashAnswer($answer),
+            'security_question_updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * Verify a plain-text security answer against this user's stored hash.
+     */
+    public function matchesSecurityAnswer(string $answer): bool
+    {
+        return SecurityQuestion::matches($answer, $this->security_answer_hash);
+    }
+
     public function initials(): string
     {
         return Str::of($this->name)

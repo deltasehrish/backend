@@ -32,6 +32,10 @@
             @include('profile.partials.update-password-form')
         </div>
 
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            @include('profile.partials.update-security-question-form')
+        </div>
+
         <div class="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm sm:p-8">
             @include('profile.partials.delete-user-form')
         </div>

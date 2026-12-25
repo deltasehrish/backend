@@ -71,9 +71,15 @@ class UserController extends Controller
 
         $data = $request->validated();
         $roles = Arr::pull($data, 'roles', []);
+        $securityQuestion = Arr::pull($data, 'security_question');
+        $securityAnswer = Arr::pull($data, 'security_answer');
 
         // 'password' is hashed by the cast on the User model.
         $user = new User($data);
+
+        if (filled($securityQuestion) && filled($securityAnswer)) {
+            $user->setSecurityQuestion($securityQuestion, $securityAnswer);
+        }
 
         // Accounts created by an admin are trusted, so mark them verified —
         // otherwise the 'verified' middleware on /dashboard would lock the new
@@ -112,6 +118,12 @@ class UserController extends Controller
 
         $data = $request->validated();
         $roles = Arr::pull($data, 'roles', []);
+        $securityQuestion = Arr::pull($data, 'security_question');
+        $securityAnswer = Arr::pull($data, 'security_answer');
+
+        if (filled($securityQuestion) && filled($securityAnswer)) {
+            $user->setSecurityQuestion($securityQuestion, $securityAnswer);
+        }
 
         // An empty password field means "keep the existing password".
         if (blank($data['password'] ?? null)) {
