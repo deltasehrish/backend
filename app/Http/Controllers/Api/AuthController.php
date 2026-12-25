@@ -8,10 +8,17 @@ use App\Http\Requests\Api\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\SecurityQuestion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
@@ -33,7 +40,15 @@ class AuthController extends Controller
      */
     public function register(RegisterRequest $request): JsonResponse
     {
-        $user = new User($request->validated());
+        $data = $request->validated();
+        $securityQuestion = Arr::pull($data, 'security_question');
+        $securityAnswer = Arr::pull($data, 'security_answer');
+
+        $user = new User($data);
+
+        if (filled($securityQuestion) && filled($securityAnswer)) {
+            $user->setSecurityQuestion($securityQuestion, $securityAnswer);
+        }
 
         // Self-registered accounts are unverified until mail is configured;
         // they can sign in, but 'verified'-gated routes stay closed to them.
@@ -120,6 +135,127 @@ class AuthController extends Controller
         $user = JWTAuth::setToken($token)->toUser();
 
         return $this->tokenResponse($user, $token);
+    }
+
+    /**
+     * Step 1 of API password reset: look up the user's configured security question.
+     */
+    public function forgotPasswordQuestion(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ]);
+
+        $email = Str::lower(trim($validated['email']));
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (! $user || ! $user->hasSecurityQuestion()) {
+            throw ValidationException::withMessages([
+                'email' => ['No security question is set for this account. Please contact support.'],
+            ]);
+        }
+
+        return response()->json([
+            'data' => [
+                'question' => $user->security_question,
+            ],
+        ]);
+    }
+
+    /**
+     * Step 2 of API password reset: verify the security answer and set a new password.
+     */
+    public function forgotPasswordReset(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'security_answer' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ]);
+
+        $email = Str::lower(trim($validated['email']));
+        $throttleKey = 'api-sq-reset:'.$email.'|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'security_answer' => ['Too many failed attempts. Please try again in '.max(1, (int) ceil($seconds / 60)).' minute(s).'],
+            ]);
+        }
+
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (! $user || ! $user->hasSecurityQuestion() || ! $user->matchesSecurityAnswer($validated['security_answer'])) {
+            RateLimiter::hit($throttleKey, 900);
+
+            throw ValidationException::withMessages([
+                'security_answer' => ['The security answer does not match our records.'],
+            ]);
+        }
+
+        RateLimiter::clear($throttleKey);
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        event(new PasswordReset($user));
+
+        return response()->json([
+            'message' => 'Your password has been reset. You can sign in now.',
+        ]);
+    }
+
+    /**
+     * Return the signed-in user's security question status (never the answer).
+     */
+    public function securityQuestion(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json([
+            'data' => [
+                'has_question' => $user->hasSecurityQuestion(),
+                'question' => $user->security_question,
+                'updated_at' => $user->security_question_updated_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * Set or update the signed-in user's security question after verifying current password.
+     */
+    public function updateSecurityQuestion(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'security_question' => ['required', 'string', 'max:255', Rule::in(SecurityQuestion::LIST)],
+            'security_answer' => ['required', 'string', 'min:2', 'max:255'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password is incorrect.'],
+            ]);
+        }
+
+        $user->setSecurityQuestion($validated['security_question'], $validated['security_answer']);
+        $user->save();
+
+        return response()->json([
+            'message' => 'Security question updated.',
+            'data' => [
+                'has_question' => true,
+                'question' => $user->security_question,
+                'updated_at' => $user->security_question_updated_at?->toIso8601String(),
+            ],
+        ]);
     }
 
     /**
