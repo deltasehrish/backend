@@ -27,6 +27,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'mobile_number' => $this->mobile_number,
             'email_verified_at' => $this->email_verified_at?->toIso8601String(),
+            'has_security_question' => $this->hasSecurityQuestion(),
             'created_at' => $this->created_at?->toIso8601String(),
 
             'roles' => $this->roles->map(fn ($role) => [
