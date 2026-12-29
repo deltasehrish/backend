@@ -52,6 +52,7 @@ COPY --from=composer:2.7 /usr/bin/composer /usr/bin/composer
 RUN a2enmod rewrite headers deflate
 COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
+RUN printf '<IfModule mpm_prefork_module>\n\tStartServers 2\n\tMinSpareServers 2\n\tMaxSpareServers 4\n\tMaxRequestWorkers 10\n\tMaxConnectionsPerChild 500\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf
 
 # Copy dependency definition files
 COPY composer.json composer.lock package.json package-lock.json ./
@@ -69,7 +70,7 @@ COPY . .
 RUN npm run build
 
 # Run dump-autoload to ensure everything is mapped
-RUN composer dump-autoload --optimize --no-dev
+RUN composer dump-autoload --optimize --classmap-authoritative --no-dev
 
 # Setup directory permissions
 RUN mkdir -p /var/www/html/database \
