@@ -14,4 +14,4 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Ping Render health endpoint
-        run: curl -fsS --max-time 60 --retry 2 https://deltaglobal-backend-12cr.onrender.com/up
+        run: curl -fsS --max-time 60 --retry 2 https://deltaglobal-backend-sg.onrender.com/health
