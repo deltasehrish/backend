@@ -48,6 +48,7 @@ echo "==> Optimizing Laravel cache for production..."
 php artisan config:cache || true
 php artisan route:cache || true
 php artisan view:cache || true
+php artisan event:cache || true
 
 # Grant complete ownership and permissions to www-data so web requests never fail on permissions
 echo "==> Applying final directory permissions for www-data..."
